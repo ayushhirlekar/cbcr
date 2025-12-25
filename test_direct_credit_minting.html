@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Direct Credit Minting Test</title>
+    <script src="https://cdn.ethers.io/lib/ethers-5.7.2.umd.min.js"></script>
+</head>
+<body>
+    <h1>🚀 Direct Credit Minting Test</h1>
+    
+    <div id="metamask-status" style="padding: 10px; margin-bottom: 20px; border-radius: 5px;"></div>
+    
+    <p><strong>This will:</strong></p>
+    <ol>
+        <li>Create a dummy project (projectId = 1)</li>
+        <li>Mint 15,000 carbon credits</li>
+        <li>Transfer them to NGO account</li>
+    </ol>
+    
+    <div>
+        <label>NGO Account Address:</label><br>
+        <input type="text" id="ngoAddress" placeholder="0x..." style="width: 400px;" value="0xe03fdc2fad53d15b629d65018656daa8c71aecc9">
+    </div><br>
+    
+    <button id="testButton" onclick="quickTest()" style="padding: 10px 20px; background: green; color: white; border: none; border-radius: 5px;" disabled>
+        🎯 Quick Test: Create Project + Mint Credits
+    </button>
+    
+    <div id="result" style="margin-top: 20px; padding: 10px; background: #f5f5f5; border-radius: 5px;"></div>
+
+    <script>
+        const CONTRACT_ADDRESS = "0x7F657e95CcE44332Cc46fF2ad36569101257A29a";
+        const ABI = [
+            {
+                "inputs": [
+                    {"internalType": "string", "name": "_name", "type": "string"},
+                    {"internalType": "string", "name": "_state", "type": "string"},
+                    {"internalType": "string", "name": "_coordinates", "type": "string"},
+                    {"internalType": "uint32", "name": "_area", "type": "uint32"},
+                    {"internalType": "string", "name": "_ipfsHash", "type": "string"}
+                ],
+                "name": "submitProject",
+                "outputs": [],
+                "stateMutability": "nonpayable",
+                "type": "function"
+            },
+            {
+                "inputs": [
+                    {"internalType": "uint256", "name": "projectId", "type": "uint256"},
+                    {"internalType": "uint32", "name": "creditAmount", "type": "uint32"},
+                    {"internalType": "string", "name": "metadataHash", "type": "string"}
+                ],
+                "name": "approveAndIssueCredits",
+                "outputs": [],
+                "stateMutability": "nonpayable",
+                "type": "function"
+            },
+            {
+                "inputs": [
+                    {"internalType": "address", "name": "account", "type": "address"},
+                    {"internalType": "uint256", "name": "id", "type": "uint256"}
+                ],
+                "name": "balanceOf",
+                "outputs": [{"internalType": "uint256", "name": "", "type": "uint256"}],
+                "stateMutability": "view",
+                "type": "function"
+            }
+        ];
+
+        // Check MetaMask on page load
+        window.addEventListener('load', async () => {
+            const statusDiv = document.getElementById('metamask-status');
+            const testButton = document.getElementById('testButton');
+            
+            if (typeof window.ethereum !== 'undefined') {
+                statusDiv.innerHTML = '✅ MetaMask detected! Ready to test.';
+                statusDiv.style.backgroundColor = '#d4edda';
+                statusDiv.style.border = '1px solid #c3e6cb';
+                testButton.disabled = false;
+                
+                // Check if connected
+                try {
+                    const accounts = await window.ethereum.request({ method: 'eth_accounts' });
+                    if (accounts.length > 0) {
+                        statusDiv.innerHTML = `✅ MetaMask connected! Account: ${accounts[0]}`;
+                    } else {
+                        statusDiv.innerHTML = '⚠️ MetaMask detected but not connected. Click the button to connect.';
+                        statusDiv.style.backgroundColor = '#fff3cd';
+                        statusDiv.style.border = '1px solid #ffeaa7';
+                    }
+                } catch (error) {
+                    console.log('Could not check accounts:', error);
+                }
+            } else {
+                statusDiv.innerHTML = '❌ MetaMask not detected! Please install MetaMask extension.';
+                statusDiv.style.backgroundColor = '#f8d7da';
+                statusDiv.style.border = '1px solid #f5c6cb';
+                testButton.disabled = true;
+            }
+        });
+
+        async function quickTest() {
+            const resultDiv = document.getElementById('result');
+            const ngoAddress = document.getElementById('ngoAddress').value;
+            
+            if (!ngoAddress || !ngoAddress.startsWith('0x')) {
+                resultDiv.innerHTML = '❌ Please enter a valid NGO address';
+                return;
+            }
+
+            // Check MetaMask availability
+            if (typeof window.ethereum === 'undefined') {
+                resultDiv.innerHTML = '❌ MetaMask not found! Please install MetaMask extension and refresh the page.';
+                return;
+            }
+
+            try {
+                resultDiv.innerHTML = '🔄 Connecting to MetaMask...';
+                
+                // Request account access
+                await window.ethereum.request({ method: 'eth_requestAccounts' });
+                
+                const provider = new ethers.providers.Web3Provider(window.ethereum);
+                const signer = provider.getSigner();
+                const contract = new ethers.Contract(CONTRACT_ADDRESS, ABI, signer);
+
+                // Check network
+                const network = await provider.getNetwork();
+                if (network.chainId !== 11155111) {
+                    resultDiv.innerHTML = '❌ Please switch to Sepolia test network in MetaMask!';
+                    return;
+                }
+
+                resultDiv.innerHTML = '🔄 Step 1: Creating dummy project...';
+                
+                // Step 1: Create dummy project
+                const projectTx = await contract.submitProject(
+                    "Sundarban Mangrove Restoration (Demo)", // name
+                    "West Bengal", // state
+                    "21.9482, 88.7828", // coordinates  
+                    2500, // area
+                    "QmDummyProjectHash123" // ipfs hash
+                );
+
+                resultDiv.innerHTML = `🔄 Step 1: Project creation sent (${projectTx.hash})<br>⏳ Waiting for confirmation...`;
+                await projectTx.wait();
+                
+                resultDiv.innerHTML = `✅ Step 1: Project created successfully!<br>🔄 Step 2: Minting 15,000 credits...`;
+                
+                // Step 2: Mint credits for the project
+                const creditTx = await contract.approveAndIssueCredits(
+                    1, // projectId (first project)
+                    15000, // 15,000 credits
+                    "QmDummyCreditMetadataHash456" // metadata hash
+                );
+
+                resultDiv.innerHTML = `✅ Step 1: Project created successfully!<br>🔄 Step 2: Credit minting sent (${creditTx.hash})<br>⏳ Waiting for confirmation...`;
+                await creditTx.wait();
+                
+                resultDiv.innerHTML = `✅ Step 1: Project created successfully!<br>✅ Step 2: Credits minted successfully!<br>🔄 Step 3: Checking NGO balance...`;
+                
+                // Step 3: Check if NGO received the credits
+                setTimeout(async () => {
+                    try {
+                        const balance = await contract.balanceOf(ngoAddress, 1); // tokenId = 1
+                        
+                        resultDiv.innerHTML = `
+                            <h3>🎉 SUCCESS! Carbon Credit Minting Complete</h3>
+                            <p><strong>Project:</strong> Sundarban Mangrove Restoration (Demo)</p>
+                            <p><strong>Credits Minted:</strong> 15,000 tCO2e</p>
+                            <p><strong>NGO Address:</strong> ${ngoAddress}</p>
+                            <p><strong>NGO Token Balance:</strong> ${balance.toString()} credits</p>
+                            <p><strong>Token ID:</strong> 1</p>
+                            <p><strong>Project Transaction:</strong> <a href="https://sepolia.etherscan.io/tx/${projectTx.hash}" target="_blank">${projectTx.hash}</a></p>
+                            <p><strong>Credit Transaction:</strong> <a href="https://sepolia.etherscan.io/tx/${creditTx.hash}" target="_blank">${creditTx.hash}</a></p>
+                            <br>
+                            <div style="background: #d4edda; padding: 10px; border-radius: 5px; border: 1px solid #c3e6cb;">
+                                ✅ <strong>The NGO now owns ${balance.toString()} carbon credits!</strong><br>
+                                ✅ Credits can be transferred, traded, or retired<br>
+                                ✅ All transactions are recorded on blockchain<br>
+                                ✅ View transactions on Etherscan using the links above
+                            </div>
+                        `;
+                    } catch (balanceError) {
+                        resultDiv.innerHTML += `<br>⚠️ Could not check balance: ${balanceError.message}`;
+                    }
+                }, 3000);
+                
+            } catch (error) {
+                console.error('Error:', error);
+                let errorMessage = error.message;
+                
+                if (error.message.includes('user rejected')) {
+                    errorMessage = 'Transaction was rejected by user';
+                } else if (error.message.includes('insufficient funds')) {
+                    errorMessage = 'Insufficient ETH for gas fees. Get Sepolia ETH from a faucet.';
+                } else if (error.message.includes('execution reverted')) {
+                    errorMessage = 'Smart contract error: ' + error.reason || error.message;
+                }
+                
+                resultDiv.innerHTML = `❌ Error: ${errorMessage}`;
+            }
+        }
+    </script>
+</body>
+</html>
